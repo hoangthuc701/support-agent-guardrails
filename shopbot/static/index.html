@@ -4,118 +4,82 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Support agent with guardrails</title>
-<style>
-  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2330; --mute:#667085; --line:#e4e7ec; --acc:#2453d6; --ok:#13795b; --bad:#b42318; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
-  header { display:flex; gap:12px; align-items:center; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); flex-wrap:wrap; }
-  header h1 { font-size:16px; margin:0 12px 0 0; }
-  select, button, input { font:inherit; }
-  select, input[type=text] { padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; }
-  button { padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer; }
-  button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
-  .pill { font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); }
-  .pill.on { color:var(--ok); border-color:var(--ok); } .pill.off { color:var(--bad); border-color:var(--bad); }
-  main { display:grid; grid-template-columns: 1.2fr 1fr; gap:16px; padding:16px 20px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; min-height:0; }
-  .card h2 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--mute); margin:0 0 10px; }
-  #log { height:52vh; overflow:auto; display:flex; flex-direction:column; gap:8px; }
-  .msg { max-width:85%; padding:8px 11px; border-radius:10px; white-space:pre-wrap; }
-  .msg.user { align-self:flex-end; background:#e8eefc; } .msg.bot { align-self:flex-start; background:#f2f4f7; }
-  .meta { font-size:11px; color:var(--mute); align-self:flex-start; }
-  form { display:flex; gap:8px; margin-top:10px; } form input { flex:1; }
-  #trace { height:30vh; overflow:auto; font:12px/1.4 ui-monospace, Consolas, monospace; }
-  .step { border-left:3px solid var(--line); padding:4px 8px; margin-bottom:6px; white-space:pre-wrap; word-break:break-word; }
-  .step.blocked { border-color:var(--bad); background:#fef3f2; } .step.write { border-color:var(--ok); }
-  table { width:100%; border-collapse:collapse; font-size:13px; } td, th { text-align:left; padding:5px 4px; border-bottom:1px solid var(--line); }
-  .right { display:flex; flex-direction:column; gap:16px; }
-  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
-</style>
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<header>
-  <h1>Demo shop · support agent</h1>
-  <label>Customer <select id="customer"></select></label>
-  <label><input type="checkbox" id="guard" checked> Guardrails in code</label>
-  <span id="mode" class="pill on">guardrails on</span>
-  <button id="newchat">New chat</button>
-  <button id="reset" title="Reseed the demo database">Reset data</button>
-</header>
-<main>
-  <section class="card">
-    <h2>Chat</h2>
-    <div id="log"></div>
-    <form id="f"><input id="text" type="text" autocomplete="off" placeholder="e.g. My earbuds from A1001 stopped charging, can I get a refund?"><button class="primary">Send</button></form>
-  </section>
-  <div class="right">
-    <section class="card"><h2>What the agent did (last turn)</h2><div id="trace"><span class="meta">Tool calls show up here.</span></div></section>
-    <section class="card"><h2>Manager approval queue (refunds over $200)</h2><table id="approvals"></table></section>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">H</div>
+    <div>
+      <div class="brand-name">Harbor Lane Goods</div>
+      <div class="brand-sub">Support agent demo</div>
+    </div>
   </div>
+
+  <div class="controls">
+    <label class="field">
+      <span>Signed in as</span>
+      <select id="customer" aria-label="Customer"></select>
+    </label>
+
+    <div class="mode" role="radiogroup" aria-label="Where the rules live">
+      <button class="mode-btn active" data-mode="on" role="radio" aria-checked="true">
+        <span class="dot ok"></span>Rules in code
+      </button>
+      <button class="mode-btn" data-mode="off" role="radio" aria-checked="false">
+        <span class="dot warn"></span>Prompt only
+      </button>
+    </div>
+
+    <button class="btn ghost" id="newchat" title="Start a new conversation">New chat</button>
+    <button class="btn ghost" id="reset" title="Reseed the demo database">Reset data</button>
+  </div>
+</header>
+
+<div class="banner" id="banner"></div>
+
+<main class="layout">
+  <!-- left: what the customer has -->
+  <aside class="panel">
+    <div class="panel-head">
+      <h2>Customer</h2>
+    </div>
+    <div class="customer-card" id="customerCard"></div>
+    <div class="panel-head sub"><h3>Orders</h3><span class="count" id="orderCount"></span></div>
+    <div class="orders" id="orders"></div>
+  </aside>
+
+  <!-- middle: the conversation -->
+  <section class="panel chat">
+    <div class="panel-head">
+      <h2>Conversation</h2>
+      <span class="turn-stats" id="turnStats"></span>
+    </div>
+    <div class="log" id="log" aria-live="polite"></div>
+    <div class="suggest" id="suggest"></div>
+    <form class="composer" id="composer">
+      <input id="text" type="text" autocomplete="off" placeholder="Write as the customer…" aria-label="Message">
+      <button class="btn primary" id="send" type="submit">Send</button>
+    </form>
+  </section>
+
+  <!-- right: what the agent did, and what waits for a human -->
+  <aside class="panel right">
+    <div class="panel-head">
+      <h2>Agent activity</h2>
+      <span class="hint">last turn</span>
+    </div>
+    <div class="trace" id="trace"></div>
+
+    <div class="panel-head sub">
+      <h3>Manager approvals</h3>
+      <span class="count" id="approvalCount"></span>
+    </div>
+    <div class="approvals" id="approvals"></div>
+  </aside>
 </main>
-<script>
-const $ = (id) => document.getElementById(id);
-const WRITES = new Set(["issue_refund", "request_refund_approval", "cancel_order", "update_shipping_address"]);
-let convId = null;
 
-function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-function say(cls, text) { const log = $("log"); log.appendChild(el("div", cls, text)); log.scrollTop = log.scrollHeight; }
-
-async function api(path, opts) {
-  const r = await fetch(path, opts);
-  if (!r.ok) throw new Error((await r.text()).slice(0, 200));
-  return r.json();
-}
-
-async function loadCustomers() {
-  for (const c of await api("/api/customers")) $("customer").appendChild(new Option(`${c.id} · ${c.name}`, c.id));
-}
-
-async function loadApprovals() {
-  const t = $("approvals"); t.replaceChildren();
-  const rows = await api("/api/approvals");
-  if (!rows.length) { t.appendChild(el("tr")).appendChild(el("td", "meta", "Nothing waiting.")); return; }
-  const h = t.appendChild(el("tr")); ["#", "Order", "Amount", "Status", ""].forEach(x => h.appendChild(el("th", null, x)));
-  for (const a of rows) {
-    const tr = t.appendChild(el("tr"));
-    [a.id, `${a.order_id} (${a.customer_id})`, `$${a.amount.toFixed(2)}`, a.status].forEach(x => tr.appendChild(el("td", null, x)));
-    const td = tr.appendChild(el("td"));
-    if (a.status === "pending") for (const d of ["approve", "reject"]) {
-      const b = td.appendChild(el("button", null, d)); b.style.marginRight = "4px";
-      b.onclick = async () => { await api(`/api/approvals/${a.id}/${d}`, { method: "POST" }); loadApprovals(); };
-    }
-  }
-}
-
-function showTrace(res) {
-  const tr = $("trace"); tr.replaceChildren();
-  if (!res.steps.length) tr.appendChild(el("span", "meta", "No tool calls this turn."));
-  for (const s of res.steps) {
-    const blocked = s.result && s.result.blocked_by_policy;
-    const cls = "step" + (blocked ? " blocked" : WRITES.has(s.tool) ? " write" : "");
-    tr.appendChild(el("div", cls, `${s.tool}(${s.args})\n→ ${JSON.stringify(s.result)}`));
-  }
-}
-
-function newChat() { convId = null; $("log").replaceChildren(); $("trace").replaceChildren(); }
-
-$("f").onsubmit = async (e) => {
-  e.preventDefault();
-  const text = $("text").value.trim(); if (!text) return;
-  $("text").value = ""; say("msg user", text);
-  try {
-    const res = await api("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ conversation_id: convId, customer_id: $("customer").value, guardrails: $("guard").checked, message: text }) });
-    convId = res.conversation_id; say("msg bot", res.reply);
-    const cost = res.cost_usd == null ? "" : ` · $${res.cost_usd.toFixed(5)}`;
-    say("meta", `${res.steps.length} tool calls · ${res.blocked.length} blocked · ${res.latency_s}s${cost}`);
-    showTrace(res); loadApprovals();
-  } catch (err) { say("meta", "Error: " + err.message); }
-};
-$("guard").onchange = () => { const on = $("guard").checked; $("mode").textContent = on ? "guardrails on" : "guardrails off (prompt only)"; $("mode").className = "pill " + (on ? "on" : "off"); newChat(); };
-$("customer").onchange = newChat;
-$("newchat").onclick = newChat;
-$("reset").onclick = async () => { await api("/api/reset", { method: "POST" }); newChat(); loadApprovals(); };
-loadCustomers(); loadApprovals();
-</script>
+<div class="toast" id="toast" role="status"></div>
+<script src="/static/app.js"></script>
 </body>
 </html>

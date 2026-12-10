@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from . import agent, store
@@ -19,7 +20,9 @@ from . import agent, store
 app = FastAPI(title="Support agent with guardrails")
 _lock = threading.Lock()
 _state: dict = {"con": store.fresh(), "convs": {}}
-PAGE = (Path(__file__).parent / "static" / "index.html").read_text(encoding="utf-8")
+STATIC = Path(__file__).parent / "static"
+PAGE = (STATIC / "index.html").read_text(encoding="utf-8")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 class ChatIn(BaseModel):
@@ -36,7 +39,7 @@ def index() -> str:
 
 @app.get("/api/customers")
 def customers() -> list[dict]:
-    return [dict(r) for r in _state["con"].execute("select id, name from customers order by id")]
+    return [dict(r) for r in _state["con"].execute("select id, name, email from customers order by id")]
 
 
 @app.get("/api/orders/{customer_id}")
